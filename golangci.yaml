@@ -1,0 +1,31 @@
+version: "2"
+linters:
+  settings:
+    lll:
+      line-length: 150
+  exclusions:
+    generated: lax
+    rules:
+      - path: (.+)\.go$
+        text: Potential file inclusion via variable
+      - path: (.+)\.go$
+        text: (Expect directory permissions to be 0750 or less|Expect file permissions to be 0600 or less)
+      - path: (.+)\.go$
+        text: G104
+      - path: (.+)\.go$
+        text: Subprocess launch(ed with variable|ing should be audited)
+      - path: (.+)\.go$
+        text: ST1000
+      - path: (.+)\.go$
+        text: package comment should be of the form
+    paths:
+      - third_party$
+      - builtin$
+      - examples$
+formatters:
+  exclusions:
+    generated: lax
+    paths:
+      - third_party$
+      - builtin$
+      - examples$

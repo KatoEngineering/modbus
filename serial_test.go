@@ -30,6 +30,8 @@ func TestSerialCloseIdle(t *testing.T) {
 	s.startCloseTimer()
 
 	time.Sleep(150 * time.Millisecond)
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if !port.closed || s.port != nil {
 		t.Fatalf("serial port is not closed when inactivity: %+v", port)
 	}
