@@ -6,8 +6,13 @@ package modbus
 
 import (
 	"bytes"
+	"encoding/binary"
+	"errors"
+	"fmt"
 	"io"
+	"log"
 	"net"
+	"strings"
 	"testing"
 	"time"
 )
@@ -40,7 +45,7 @@ func TestTCPDecoding(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if 3 != pdu.FunctionCode {
+	if pdu.FunctionCode != 3 {
 		t.Fatalf("Function code: expected %v, actual %v", 3, pdu.FunctionCode)
 	}
 	expected := []byte{0, 120, 0, 3}
@@ -54,15 +59,19 @@ func TestTCPTransporter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer ln.Close()
-
+	serverDone := make(chan struct{})
 	go func() {
+		defer close(serverDone)
 		conn, err := ln.Accept()
 		if err != nil {
 			t.Error(err)
 			return
 		}
-		defer conn.Close()
+		defer func() {
+			if err := conn.Close(); err != nil {
+				t.Error(err)
+			}
+		}()
 		_, err = io.Copy(conn, conn)
 		if err != nil {
 			t.Error(err)
@@ -74,6 +83,15 @@ func TestTCPTransporter(t *testing.T) {
 		Timeout:     1 * time.Second,
 		IdleTimeout: 100 * time.Millisecond,
 	}
+	defer func() {
+		if err := client.Close(); err != nil {
+			t.Error(err)
+		}
+		if err := ln.Close(); err != nil {
+			t.Error(err)
+		}
+		<-serverDone
+	}()
 	req := []byte{0, 1, 0, 2, 0, 2, 1, 2}
 	rsp, err := client.Send(req)
 	if err != nil {
@@ -87,6 +105,66 @@ func TestTCPTransporter(t *testing.T) {
 	defer client.mu.Unlock()
 	if client.conn != nil {
 		t.Fatalf("connection is not closed: %+v", client.conn)
+	}
+}
+
+type failingWriteConn struct {
+	net.Conn
+	writeErr error
+	closeErr error
+}
+
+func (c *failingWriteConn) SetDeadline(time.Time) error { return nil }
+func (c *failingWriteConn) Write([]byte) (int, error)   { return 0, c.writeErr }
+func (c *failingWriteConn) Close() error                { return c.closeErr }
+
+func TestTCPWriteErrorReportsCloseError(t *testing.T) {
+	writeErr := errors.New("write failed")
+	closeErr := errors.New("close failed")
+	var output bytes.Buffer
+	client := &tcpTransporter{
+		conn:   &failingWriteConn{writeErr: writeErr, closeErr: closeErr},
+		Logger: log.New(&output, "", 0),
+	}
+
+	_, err := client.Send([]byte{1})
+	if err != writeErr {
+		t.Fatalf("expected write error, got %v", err)
+	}
+	if !strings.Contains(output.String(), closeErr.Error()) {
+		t.Fatalf("close error was not logged: %s", output.String())
+	}
+}
+
+type failingFlushConn struct {
+	net.Conn
+	response *bytes.Reader
+	flushErr error
+}
+
+func (c *failingFlushConn) SetDeadline(time.Time) error     { return nil }
+func (c *failingFlushConn) SetReadDeadline(time.Time) error { return c.flushErr }
+func (c *failingFlushConn) Write(data []byte) (int, error)  { return len(data), nil }
+func (c *failingFlushConn) Read(data []byte) (int, error)   { return c.response.Read(data) }
+
+func TestTCPInvalidLengthReportsFlushError(t *testing.T) {
+	for _, length := range []uint16{0, tcpMaxLength} {
+		t.Run(fmt.Sprint(length), func(t *testing.T) {
+			header := make([]byte, tcpHeaderSize)
+			binary.BigEndian.PutUint16(header[4:], length)
+			var output bytes.Buffer
+			client := &tcpTransporter{
+				conn:   &failingFlushConn{response: bytes.NewReader(header), flushErr: errors.New("flush failed")},
+				Logger: log.New(&output, "", 0),
+			}
+			_, err := client.Send([]byte{1})
+			if err == nil || !strings.Contains(err.Error(), "length in response header") {
+				t.Fatalf("expected invalid length error, got %v", err)
+			}
+			if !strings.Contains(output.String(), "flush failed") {
+				t.Fatalf("flush error was not logged: %s", output.String())
+			}
+		})
 	}
 }
 

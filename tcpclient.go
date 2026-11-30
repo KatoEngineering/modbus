@@ -168,7 +168,9 @@ func (mb *tcpTransporter) Send(aduRequest []byte) (aduResponse []byte, err error
 	mb.logf("modbus: sending % x", aduRequest)
 	if _, err = mb.conn.Write(aduRequest); err != nil {
 		//close the connection on a write error so a re-connect can be made
-		mb.close()
+		if closeErr := mb.close(); closeErr != nil {
+			mb.logf("modbus: failed to close connection after write error: %v", closeErr)
+		}
 		return
 	}
 	// Read header first
@@ -179,12 +181,16 @@ func (mb *tcpTransporter) Send(aduRequest []byte) (aduResponse []byte, err error
 	// Read length, ignore transaction & protocol id (4 bytes)
 	length := int(binary.BigEndian.Uint16(data[4:]))
 	if length <= 0 {
-		mb.flush(data[:])
+		if flushErr := mb.flush(data[:]); flushErr != nil {
+			mb.logf("modbus: failed to flush invalid response: %v", flushErr)
+		}
 		err = fmt.Errorf("modbus: length in response header '%v' must not be zero", length)
 		return
 	}
 	if length > (tcpMaxLength - (tcpHeaderSize - 1)) {
-		mb.flush(data[:])
+		if flushErr := mb.flush(data[:]); flushErr != nil {
+			mb.logf("modbus: failed to flush invalid response: %v", flushErr)
+		}
 		err = fmt.Errorf("modbus: length in response header '%v' must not greater than '%v'", length, tcpMaxLength-tcpHeaderSize+1)
 		return
 	}
@@ -277,9 +283,11 @@ func (mb *tcpTransporter) closeIdle() {
 	if mb.IdleTimeout <= 0 {
 		return
 	}
-	idle := time.Now().Sub(mb.lastActivity)
+	idle := time.Since(mb.lastActivity)
 	if idle >= mb.IdleTimeout {
 		mb.logf("modbus: closing connection due to idle timeout: %v", idle)
-		mb.close()
+		if err := mb.close(); err != nil {
+			mb.logf("modbus: failed to close idle TCP connection: %v", err)
+		}
 	}
 }

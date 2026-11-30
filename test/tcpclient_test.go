@@ -27,8 +27,14 @@ func TestTCPClientAdvancedUsage(t *testing.T) {
 	handler.Timeout = 5 * time.Second
 	handler.SlaveId = 1
 	handler.Logger = log.New(os.Stdout, "tcp: ", log.LstdFlags)
-	handler.Connect()
-	defer handler.Close()
+	if err := handler.Connect(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := handler.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
 
 	client := modbus.NewClient(handler)
 	results, err := client.ReadDiscreteInputs(15, 2)
