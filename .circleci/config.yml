@@ -1,0 +1,116 @@
+version: 2.1
+parameters:
+  go-version:
+    type: string
+    default: "1.27.4"
+jobs:
+  checkout:
+    working_directory: /home/circleci/project
+    docker:
+      - image: cimg/go:<< pipeline.parameters.go-version >>
+        environment:
+          GO111MODULE: "on"
+    steps:
+      - checkout:
+          path: /home/circleci/project
+      - run: go mod vendor
+      - persist_to_workspace:
+          root: ./
+          paths:
+            - "./"
+  lint:
+    working_directory: /home/circleci/project
+    docker:
+      - image: cimg/go:<< pipeline.parameters.go-version >>
+        environment:
+          GO111MODULE: "on"
+    steps:
+      - attach_workspace:
+          at: ./
+      - run:
+          name: Lint
+          command: make lint
+          when: always
+      - store_artifacts:
+          path: "output/lint/"
+  test:
+    working_directory: /home/circleci/project
+    docker:
+      - image: cimg/go:<< pipeline.parameters.go-version >>
+        environment:
+          GO111MODULE: "on"
+    steps:
+      - attach_workspace:
+          at: ./
+      - run:
+          name: Test
+          command: make -j2 test
+      - store_test_results:
+          path: output/test/
+      - store_artifacts:
+          path: "output/test/"
+  sbom:
+    working_directory: /home/circleci/project
+    docker:
+      - image: cimg/go:<< pipeline.parameters.go-version >>
+        environment:
+          GO111MODULE: "on"
+    steps:
+      - attach_workspace:
+          at: ./
+      - run:
+          name: SBOM
+          command: make sbom
+          when: always
+      - store_artifacts:
+          path: "output/sbom/"
+      - persist_to_workspace:
+          root: ./
+          paths:
+            - "./"
+  vuln:
+    working_directory: /home/circleci/project
+    docker:
+      - image: cimg/go:<< pipeline.parameters.go-version >>
+        environment:
+          GO111MODULE: "on"
+    steps:
+      - attach_workspace:
+          at: ./
+      - run:
+          name: VULN
+          command: make vuln
+          when: always
+      - store_artifacts:
+          path: "output/vuln/"
+workflows:
+  un-tagged:
+    jobs:
+      - checkout:
+          filters:
+            tags:
+              ignore: /.*/
+      - test:
+          requires:
+            - checkout
+          filters:
+            tags:
+              ignore: /.*/
+      - lint:
+          requires:
+            - checkout
+          filters:
+            tags:
+              ignore: /.*/
+      - sbom:
+          requires:
+            - checkout
+          filters:
+            tags:
+              ignore: /.*/
+      - vuln:
+          requires:
+            - sbom
+          filters:
+            tags:
+              ignore: /.*/

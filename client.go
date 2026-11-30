@@ -456,7 +456,7 @@ func (mb *client) send(request *ProtocolDataUnit) (response *ProtocolDataUnit, e
 		err = responseError(response)
 		return
 	}
-	if response.Data == nil || len(response.Data) == 0 {
+	if len(response.Data) == 0 {
 		// Empty response
 		err = fmt.Errorf("modbus: response data is empty")
 		return
@@ -487,7 +487,7 @@ func dataBlockSuffix(suffix []byte, value ...uint16) []byte {
 
 func responseError(response *ProtocolDataUnit) error {
 	mbError := &ModbusError{FunctionCode: response.FunctionCode}
-	if response.Data != nil && len(response.Data) > 0 {
+	if len(response.Data) > 0 {
 		mbError.ExceptionCode = response.Data[0]
 	}
 	return mbError

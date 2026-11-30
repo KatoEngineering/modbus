@@ -35,7 +35,11 @@ func TestASCIIClientAdvancedUsage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer handler.Close()
+	defer func() {
+		if err := handler.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
 
 	client := modbus.NewClient(handler)
 	results, err := client.ReadDiscreteInputs(15, 2)

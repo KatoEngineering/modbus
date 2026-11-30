@@ -1,6 +1,11 @@
-go modbus [![Build Status](https://travis-ci.org/goburrow/modbus.svg?branch=master)](https://travis-ci.org/goburrow/modbus) [![GoDoc](https://godoc.org/github.com/goburrow/modbus?status.svg)](https://godoc.org/github.com/goburrow/modbus)
+go modbus [![GoDoc](https://godoc.org/github.com/goburrow/modbus?status.svg)](https://godoc.org/github.com/goburrow/modbus)
 =========
 Fault-tolerant, fail-fast implementation of Modbus protocol in Go.
+
+The build targets are `make build`, `make lint`, `make test`, `make sbom`, and
+`make vuln`. The test target runs the library's unit tests; the system tests in
+`test/` require external Modbus simulators and serial devices, as described in
+`test/README.md`.
 
 Supported functions
 -------------------
